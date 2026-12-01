@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>呼宅資產管理</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23051C2C'/%3E%3Cpath d='M7 16l9-8 9 8' fill='none' stroke='%2300A9F4' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M10 15v9h12v-9' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M14 24v-5h4v5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- 外殼只放程式；交易資料全部存在 Supabase，Google 登入＋個人金鑰解鎖後才讀得到 -->
+<div id="gate" class="gate" hidden>
+  <div class="gate-card">
+    <div class="mark" aria-hidden="true"></div>
+    <h1>呼宅資產管理</h1>
+    <p class="muted">家庭收支與資產的單一資料源 · 僅限受邀成員</p>
+    <div id="gateBody"></div>
+    <p id="gateMsg" class="msg" role="alert"></p>
+    <p class="fine">兩道門：Google 帳號登入，再輸入個人金鑰。金鑰每 60 天須更換一次。</p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <a class="brand" href="#/report"><span class="mark sm" aria-hidden="true"></span><span>呼宅資產管理</span></a>
+    <nav class="tabs" id="tabs">
+      <a href="#/report" data-t="report">報表</a>
+      <a href="#/records" data-t="records">明細</a>
+      <a href="#/review" data-t="review">檢核</a>
+      <a href="#/import" data-t="import" class="owner-only">匯入</a>
+    </nav>
+    <nav class="menu">
+      <span id="who" class="muted"></span>
+      <a href="#/account">我的金鑰</a>
+      <a href="#/members" class="owner-only">成員管理</a>
+      <button id="logout" class="link">登出</button>
+    </nav>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <main id="view"></main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/charts.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/views.js"></script>
+<script src="assets/review.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

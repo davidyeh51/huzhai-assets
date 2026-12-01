@@ -1,0 +1,7 @@
+# 個人財務資料與含個資的 SQL 一律不進公開 repo
+*.csv
+*.xlsx
+sql/
+dev/devdata.js
+dev/preview.html
+dev/*.png

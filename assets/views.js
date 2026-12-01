@@ -129,39 +129,76 @@
   // ───────── 我的金鑰 ─────────
   function accountPage(sb, me, after) {
     const first = !me.has_key;
-    view(`<div class="page-h"><div><h1>我的金鑰</h1><div class="sub">${esc(me.email)} · ${first ? '尚未設定' : me.days_left > 0 ? `剩 ${me.days_left} 天到期` : '已到期，請立即更換'}</div></div></div>
+    const who = me.auth_type === 'password' ? `帳號 ${esc(me.username || me.email)}` : esc(me.email);
+    view(`<div class="page-h"><div><h1>我的金鑰</h1><div class="sub">${who} · ${first ? '尚未設定' : me.days_left > 0 ? `剩 ${me.days_left} 天到期` : '已到期，請立即更換'}</div></div></div>
       <form class="form-card" id="kf">${first ? '' : '<label>目前金鑰<input id="k0" type="password" autocomplete="current-password" required></label>'}
       <label>新金鑰（至少 10 字元，不可與舊金鑰相同）<input id="k1" type="password" autocomplete="new-password" minlength="10" required></label>
       <label>再輸入一次<input id="k2" type="password" autocomplete="new-password" minlength="10" required></label>
       <button class="btn primary block" type="submit">${first ? '設定金鑰' : '更換金鑰'}</button><p id="kMsg" class="msg"></p>
-      <p class="fine">金鑰只以雜湊存放，管理者也看不到。每 60 天須更換；忘記時請 owner 在「成員管理」重設。</p></form>`);
+      <p class="fine">金鑰只以雜湊存放，管理者也看不到。每 60 天須更換；忘記時請擁有者在「成員管理」重設。${me.auth_type === 'password' ? '帳號型成員的金鑰同時是登入密碼。' : ''}</p></form>`);
     $('kf').onsubmit = async (e) => {
       e.preventDefault();
       const k1 = $('k1').value, k2 = $('k2').value;
       if (k1 !== k2) { $('kMsg').textContent = '兩次輸入的新金鑰不一致。'; return; }
-      const { data, error } = await sb.rpc('am_set_key', { p_old: first ? null : $('k0').value, p_new: k1 });
-      const M = { too_short: '新金鑰至少 10 個字元。', bad_key: '目前金鑰不正確。', same_key: '新金鑰不能和舊金鑰相同。', locked: '錯誤次數過多，請 15 分鐘後再試。', not_member: '這個帳號沒有權限。' };
-      if (error || data !== 'ok') { $('kMsg').textContent = error ? error.message : M[data] || data; return; }
+      const res = await window.AM_changeKey(me, first ? null : $('k0').value, k1);
+      if (res !== 'ok') { $('kMsg').textContent = res; return; }
       $('kMsg').className = 'msg ok'; $('kMsg').textContent = '金鑰已更新，60 天後須再更換。';
       setTimeout(after, 700);
     };
+  }
+
+  // 產生易讀的隨機初始金鑰（排除易混淆字元）
+  function genKey(n = 12) {
+    const cs = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const r = crypto.getRandomValues(new Uint32Array(n));
+    return Array.from(r, (x) => cs[x % cs.length]).join('').replace(/(.{4})(?=.)/g, '$1-');
+  }
+  async function adminCall(sb, body) {
+    const { data, error } = await sb.functions.invoke('am-account-admin', { body });
+    if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (e) { /* 保留原訊息 */ } return { error: msg }; }
+    return data;
+  }
+  function showKey(title, username, key) {
+    view(`<div class="page-h"><div><h1>${esc(title)}</h1><div class="sub">這組初始金鑰只會顯示這一次，請當面或用私訊交給對方</div></div></div>
+      <div class="form-card"><p style="margin:0">帳號</p><div class="keybox">${esc(username)}</div><p style="margin:0">初始金鑰</p><div class="keybox">${esc(key)}</div>
+      <p class="fine">登入網址：${esc(location.origin + location.pathname)}（選「使用帳號登入」）。對方第一次登入會被要求換成自己的金鑰，之後每 60 天更換。</p>
+      <button class="btn primary block" id="kDone">我已交給對方，回成員管理</button></div>`);
+    $('kDone').onclick = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
   }
 
   // ───────── 成員管理（owner）─────────
   async function membersPage(sb) {
     const { data, error } = await sb.rpc('am_list_members');
     if (error) return view(`<div class="empty">讀取失敗：${esc(error.message)}</div>`);
-    const rows = data.map((m) => `<tr><td>${esc(m.display_name)}<span class="grp">${esc(m.email)}</span></td><td>${m.role === 'owner' ? '擁有者' : '成員'}</td>
-      <td>${m.active ? '啟用' : '<span class="neg">停用</span>'}</td><td>${m.bound ? '已登入過' : '<span class="muted">尚未登入</span>'}</td>
-      <td>${!m.has_key ? '<span class="muted">未設定</span>' : m.days_left > 0 ? `剩 ${m.days_left} 天` : '<span class="neg">已到期</span>'}</td>
-      <td class="r">${m.role === 'owner' ? '' : `<button class="btn small" data-tog="${esc(m.email)}" data-name="${esc(m.display_name)}" data-on="${m.active}">${m.active ? '停用' : '啟用'}</button> `}<button class="btn small" data-reset="${esc(m.email)}">重設金鑰</button></td></tr>`).join('');
-    view(`<div class="page-h"><div><h1>成員管理</h1><div class="sub">白名單制：只有列在這裡的 Google 帳號能進入，且每人要有自己的金鑰</div></div></div>
-      <table class="t"><thead><tr><th>成員</th><th>角色</th><th>狀態</th><th>登入</th><th>金鑰</th><th class="r">操作</th></tr></thead><tbody>${rows}</tbody></table>
-      <form class="form-card" id="mf" style="margin-top:24px"><h3 style="margin:0">加入成員</h3>
+    const rows = data.map((m) => {
+      const pw = m.auth_type === 'password';
+      const id = pw ? m.username : m.email;
+      const keyCell = !m.has_key ? '<span class="muted">未設定</span>' : m.must_change ? '<span class="muted">待換初始金鑰</span>' : m.days_left > 0 ? `剩 ${m.days_left} 天` : '<span class="neg">已到期</span>';
+      return `<tr><td>${esc(m.display_name)}<span class="grp">${esc(id)}</span></td><td>${pw ? '帳號＋金鑰' : 'Google'}</td><td>${m.role === 'owner' ? '擁有者' : '成員'}</td>
+      <td>${m.active ? '啟用' : '<span class="neg">停用</span>'}</td><td>${m.bound ? '已登入過' : '<span class="muted">尚未登入</span>'}</td><td>${keyCell}</td>
+      <td class="r">${m.role === 'owner' ? '' : `<button class="btn small" data-tog="${esc(m.email)}" data-name="${esc(m.display_name)}" data-on="${m.active}">${m.active ? '停用' : '啟用'}</button> <button class="btn small" data-reset="${esc(m.email)}" data-user="${esc(pw ? m.username : '')}">重設金鑰</button>`}</td></tr>`;
+    }).join('');
+    view(`<div class="page-h"><div><h1>成員管理</h1><div class="sub">白名單制：只有列在這裡的成員能進入，每人有自己的金鑰，60 天強制更換</div></div></div>
+      <table class="t"><thead><tr><th>成員</th><th>登入方式</th><th>角色</th><th>狀態</th><th>登入</th><th>金鑰</th><th class="r">操作</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="cols2" style="margin-top:24px">
+      <form class="form-card" id="af"><h3 style="margin:0">建立帳號（家人建議用這個）</h3>
+      <label>帳號（小寫英數字，3–30 字）<input id="aU" required pattern="[a-z0-9._\\-]{3,30}" placeholder="例：wife"></label>
+      <label>顯示名稱<input id="aN" required placeholder="例：太太"></label>
+      <label>初始金鑰<input id="aK" required minlength="10" value="${genKey()}"></label>
+      <button class="btn primary block" type="submit" id="aB">建立帳號</button><p id="aMsg" class="msg"></p>
+      <p class="fine">不需要 Google 帳號。對方用「帳號＋初始金鑰」登入後，第一次必須換成自己的金鑰。</p></form>
+      <form class="form-card" id="mf"><h3 style="margin:0">加入 Google 帳號</h3>
       <label>Google 帳號 email<input id="mE" type="email" required placeholder="name@gmail.com"></label>
-      <label>顯示名稱<input id="mN" required placeholder="例：太太"></label>
+      <label>顯示名稱<input id="mN" required></label>
       <button class="btn primary block" type="submit">加入白名單</button><p id="mMsg" class="msg"></p>
-      <p class="fine">對方用這個 Google 帳號登入後，第一次會被要求自行設定金鑰。</p></form>`);
+      <p class="fine">注意：Google OAuth 目前是測試模式，此 email 也必須加到 Google Cloud「目標對象 → 測試使用者」才能登入。</p></form></div>`);
+    $('af').onsubmit = async (e) => {
+      e.preventDefault(); $('aB').disabled = true; $('aMsg').className = 'msg'; $('aMsg').textContent = '建立中…';
+      const u = $('aU').value.trim().toLowerCase(), k = $('aK').value;
+      const r = await adminCall(sb, { action: 'create', username: u, display_name: $('aN').value, key: k });
+      if (r.error) { $('aB').disabled = false; $('aMsg').textContent = r.error; return; }
+      showKey('帳號已建立', u, k);
+    };
     $('mf').onsubmit = async (e) => {
       e.preventDefault();
       const { error: er } = await sb.rpc('am_upsert_member', { p_email: $('mE').value, p_name: $('mN').value, p_active: true });
@@ -170,7 +207,9 @@
     };
     document.querySelectorAll('[data-tog]').forEach((b) => (b.onclick = async () => { await sb.rpc('am_upsert_member', { p_email: b.dataset.tog, p_name: b.dataset.name, p_active: b.dataset.on !== 'true' }); membersPage(sb); }));
     document.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = async () => {
-      if (!confirm(`重設 ${b.dataset.reset} 的金鑰？對方下次登入要重新設定。`)) return;
+      const u = b.dataset.user;
+      if (!confirm(`重設 ${u || b.dataset.reset} 的金鑰？${u ? '會產生新的初始金鑰，對方登入後須再更換。' : '對方下次登入要重新設定金鑰。'}`)) return;
+      if (u) { const k = genKey(); const r = await adminCall(sb, { action: 'reset', username: u, key: k }); if (r.error) return alert(r.error); return showKey('金鑰已重設', u, k); }
       const { error: er } = await sb.rpc('am_reset_key', { p_email: b.dataset.reset }); if (er) alert(er.message); membersPage(sb);
     }));
   }

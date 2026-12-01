@@ -13,7 +13,8 @@
 | 成員管理（owner） | Google 帳號白名單、停用、重設金鑰 |
 
 ## 權限設計
-- 第一道門：Supabase Auth 的 Google 登入（PKCE）。
+- 第一道門：Supabase Auth 的 Google 登入（PKCE），或擁有者在「成員管理」建立的帳號型成員（帳號＋金鑰，不需 Google；家人建議用這個）。
+- 帳號型成員由 edge function `am-account-admin` 建立／重設（呼叫者必須是已用金鑰解鎖的擁有者）；初始金鑰首次登入強制更換，金鑰同時是登入密碼。
 - 第二道門：個人金鑰（bcrypt 雜湊），以 `am_unlock()` 綁定本次登入的 session。
 - 金鑰滿 60 天，`am_access_ok()` 回傳 false，RLS 擋下所有資料，直到更換金鑰。
 - 連錯 5 次鎖 15 分鐘。登出時撤銷該 session 的解鎖。

@@ -1,14 +1,15 @@
 /* 呼宅資產管理 — 門禁與路由
-   第一道門：Google 登入（Supabase Auth, PKCE）
+   第一道門：Google 登入（Supabase Auth, PKCE），或 owner 建立的「帳號＋金鑰」（帳號型成員，如家人）
    第二道門：個人金鑰（am_unlock 綁定本次登入 session；60 天到期強制更換）
    資料表 RLS 只認 am_access_ok()，前端只是顯示層 */
 const SB_URL = 'https://cowljafosekwvxithwjd.supabase.co';
 const SB_KEY = 'sb_publishable_YP57cbbDJSP7-PvBgtKivA_25uDcp5n';
 const WARN = 7;
+const DOMAIN = '@huzhai.example';
 const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
 const $ = (id) => document.getElementById(id);
 const esc = window.CH.esc;
-const S = { me: null, dev: !!window.AM_DEV_DATA };
+const S = { me: null, dev: !!window.AM_DEV_DATA, key: null };  // key：帳號登入時暫存，用於首次換金鑰，換完即清除
 
 // ───────── 門禁畫面 ─────────
 function gate(html, msg = '', ok = false) {
@@ -18,14 +19,29 @@ function gate(html, msg = '', ok = false) {
 const G_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 
 function gateLogin(msg) {
-  gate(`<button class="btn block" id="gBtn">${G_ICON}使用 Google 帳號登入</button>`, msg);
+  gate(`<button class="btn block" id="gBtn">${G_ICON}使用 Google 帳號登入</button>
+    <div class="or"><span>或使用帳號登入</span></div>
+    <form id="pf" autocomplete="on"><label>帳號<input id="pu" name="username" autocomplete="username" required></label>
+    <label>金鑰<input id="pk" name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary block" type="submit" id="pBtn">登入</button></form>`, msg);
+  $('pf').onsubmit = async (e) => {
+    e.preventDefault();
+    const u = $('pu').value.trim().toLowerCase(), key = $('pk').value;
+    $('pBtn').disabled = true; $('gateMsg').textContent = '登入中…';
+    const { error } = await sb.auth.signInWithPassword({ email: u.includes('@') ? u : u + DOMAIN, password: key });
+    if (error) { $('pBtn').disabled = false; $('gateMsg').textContent = '帳號或金鑰不正確。'; return; }
+    const { data } = await sb.rpc('am_unlock', { p_key: key });
+    S.key = key;
+    if (data === 'expired') { const { data: d } = await sb.rpc('am_me'); return gateRotate(d && d[0], key); }
+    boot();
+  };
   $('gBtn').onclick = async () => {
     $('gBtn').disabled = true;
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
     if (error) { $('gBtn').disabled = false; $('gateMsg').textContent = 'Google 登入尚未啟用或設定有誤：' + error.message; }
   };
 }
-const signOutBtn = '<button class="btn block" id="soBtn">改用其他 Google 帳號</button>';
+const signOutBtn = '<button class="btn block" id="soBtn">登出，改用其他帳號</button>';
 function bindSignOut() { const b = $('soBtn'); if (b) b.onclick = logout; }
 
 function gateSetKey(me) {
@@ -61,19 +77,34 @@ function gateUnlock(me, msg = '') {
 }
 
 function gateRotate(me, oldKey) {
-  gate(`<h2>金鑰已滿 60 天，請更換</h2><p class="muted" style="font-size:14px;margin:0">換完才能繼續使用。新金鑰不可與舊的相同。</p>
-    <form id="rk"><label>新金鑰<input id="k1" type="password" autocomplete="new-password" minlength="10" required></label>
+  const first = me && me.must_change;
+  gate(`<h2>${first ? '首次登入：請換掉初始金鑰' : '金鑰已滿 60 天，請更換'}</h2><p class="muted" style="font-size:14px;margin:0">${first ? '初始金鑰是管理者給你的，請改成只有你知道的金鑰（至少 10 字元）。' : '換完才能繼續使用。'}新金鑰不可與舊的相同。</p>
+    <form id="rk">${oldKey ? '' : '<label>目前金鑰<input id="k0" type="password" autocomplete="current-password" required></label>'}<label>新金鑰<input id="k1" type="password" autocomplete="new-password" minlength="10" required></label>
     <label>再輸入一次<input id="k2" type="password" autocomplete="new-password" minlength="10" required></label>
     <button class="btn primary block" type="submit">更換並進入</button></form>${signOutBtn}`);
   bindSignOut();
   $('rk').onsubmit = async (e) => {
     e.preventDefault();
     if ($('k1').value !== $('k2').value) return ($('gateMsg').textContent = '兩次輸入不一致。');
-    const { data, error } = await sb.rpc('am_set_key', { p_old: oldKey, p_new: $('k1').value });
-    if (error || data !== 'ok') return ($('gateMsg').textContent = error ? error.message : { too_short: '金鑰至少 10 個字元。', same_key: '新金鑰不能和舊金鑰相同。', bad_key: '舊金鑰驗證失敗，請重新登入。' }[data] || data);
+    const res = await changeKey(me, oldKey || $('k0').value, $('k1').value);
+    if (res !== 'ok') return ($('gateMsg').textContent = res);
     boot();
   };
 }
+
+// 更換金鑰：先驗證舊金鑰並寫入雜湊；帳號型成員同時更新登入密碼（兩者永遠一致）
+async function changeKey(me, oldKey, newKey) {
+  const { data, error } = await sb.rpc('am_set_key', { p_old: oldKey, p_new: newKey });
+  if (error) return error.message;
+  if (data !== 'ok') return { too_short: '金鑰至少 10 個字元。', same_key: '新金鑰不能和舊金鑰相同。', bad_key: '目前金鑰不正確。', locked: '錯誤次數過多，請 15 分鐘後再試。', not_member: '這個帳號沒有權限。' }[data] || data;
+  if (me && me.auth_type === 'password') {
+    const { error: e2 } = await sb.auth.updateUser({ password: newKey });
+    if (e2) return '金鑰已更新，但登入密碼同步失敗：' + e2.message + '。請改用舊金鑰登入後再換一次。';
+  }
+  S.key = null;
+  return 'ok';
+}
+window.AM_changeKey = changeKey;
 
 // ───────── 啟動 ─────────
 async function boot() {
@@ -83,9 +114,10 @@ async function boot() {
   const { data, error } = await sb.rpc('am_me');
   if (error) return gate(signOutBtn, '連線失敗：' + error.message), bindSignOut();
   const me = data && data[0];
-  if (!me) { gate(signOutBtn, `${session.user.email} 不在受邀名單內。請改用受邀的 Google 帳號，或請 owner 把你加入成員。`); return bindSignOut(); }
+  if (!me) { gate(signOutBtn, `${session.user.email} 不在受邀名單內。請改用受邀的帳號，或請擁有者把你加入成員。`); return bindSignOut(); }
   if (!me.active) { gate(signOutBtn, '這個帳號已被停用，請洽 owner。'); return bindSignOut(); }
   if (!me.has_key) return gateSetKey(me);
+  if (me.must_change) return gateRotate(me, S.key);
   if (!me.unlocked) return gateUnlock(me, me.locked_until && new Date(me.locked_until) > new Date() ? '錯誤次數過多，暫時鎖定中。' : '');
   enter(me);
 }

@@ -7,7 +7,7 @@
     const all = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await sb.from('am_records')
-        .select('id,kind,cat_group,category,currency,amount,date,account,account_to,project,merchant')
+        .select('id,kind,cat_group,category,currency,amount,date,account,account_to,project,merchant,note')
         .order('date', { ascending: false }).order('id', { ascending: false }).range(from, from + 999);
       if (error) throw error;
       all.push(...data);
@@ -48,7 +48,7 @@
     const qs = (q || '').toLowerCase().split(/\s+/).filter(Boolean);
     return D.records.filter((r) => (!from || r.ym >= from) && (!to || r.ym <= to) && (!kind || r.kind === kind)
       && (!account || r.account === account || r.account_to === account) && (!project || r.project === project)
-      && (!qs.length || qs.every((t) => [r.cat_group, r.category, r.account, r.account_to, r.project, r.merchant, String(r.amount)].join(' ').toLowerCase().includes(t))));
+      && (!qs.length || qs.every((t) => [r.cat_group, r.category, r.account, r.account_to, r.project, r.merchant, r.note || '', String(r.amount)].join(' ').toLowerCase().includes(t))));
   }
   const sum = (rs) => rs.reduce((a, r) => a + r.twd, 0);
   function groupBy(rs, key) {
@@ -88,7 +88,7 @@
     if (!to && acc.includes('»')) [acc, to] = acc.split('»').map((s) => s.trim());
     const date = (o.date || '').replace(/\//g, '-');
     return { id: +o.id, hash: o.hash || null, kind, cat_group: cg || '', category: cat || '', currency: o.currency || 'TWD', amount: +o.amount,
-      date, account: acc, account_to: to, project: o.project || '', merchant: o.merchant || '', updated_at: o.updated || o.updated_at || null };
+      date, account: acc, account_to: to, project: o.project || '', merchant: o.merchant || '', note: o.note || '', updated_at: o.updated || o.updated_at || null };
   }
 
   window.AMD = { D, loadAll, setRecords, pick, sum, groupBy, monthly, monthRange, addMonths, daysIn, accounts, projects, parseCSV, toRecord };

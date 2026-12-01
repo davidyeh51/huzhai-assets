@@ -73,11 +73,11 @@
     const E = A.sum(rs.filter((r) => r.kind === 'expense')), I = A.sum(rs.filter((r) => r.kind === 'income'));
     const rows = slice.map((r) => `<tr><td><span class="kind ${r.kind}"></span>${esc(r.category || '（未分類）')}<span class="grp">${esc(r.cat_group)}</span></td>
       <td class="r num">${r.currency !== 'TWD' ? `<span class="muted">${esc(r.currency)}</span> ` : ''}${fmt(r.amount, r.amount % 1 ? 2 : 0)}</td><td class="num">${r.date}</td>
-      <td>${esc(r.account)}${r.account_to ? ` » ${esc(r.account_to)}` : ''}</td><td class="hide-sm">${esc(r.project)}</td><td class="hide-sm">${esc(r.merchant)}</td></tr>`).join('');
+      <td>${esc(r.account)}${r.account_to ? ` » ${esc(r.account_to)}` : ''}</td><td class="hide-sm">${esc(r.project)}</td><td class="hide-sm">${esc(r.merchant)}${r.note ? `<span class="grp" title="${esc(r.note)}">${esc(r.note.length > 60 ? r.note.slice(0, 59) + '…' : r.note)}</span>` : ''}</td></tr>`).join('');
     view(`<div class="page-h"><div><h1>明細</h1><div class="sub">${all || '全部期間'} · ${rs.length} 筆 · 支出 ${fmt(E)} · 收入 ${fmt(I)}</div></div>
       <div class="ctrl">${monthCtrl(ym, A.D.months)}<label class="muted" style="font-size:13px"><input type="checkbox" id="allM" ${all ? '' : 'checked'} style="width:auto;margin:0 4px 0 0">全部期間</label>
       <select id="rKind"><option value="">全部類型</option><option value="expense" ${UI.recKind === 'expense' ? 'selected' : ''}>支出</option><option value="income" ${UI.recKind === 'income' ? 'selected' : ''}>收入</option><option value="transfer" ${UI.recKind === 'transfer' ? 'selected' : ''}>轉帳</option></select>
-      ${filtCtrl()}<input id="rQ" type="search" placeholder="搜尋類別、商家、金額…" value="${esc(UI.recQ)}" style="min-width:200px"></div></div>
+      ${filtCtrl()}<input id="rQ" type="search" placeholder="搜尋類別、商家、備註、金額…" value="${esc(UI.recQ)}" style="min-width:200px"></div></div>
       ${rs.length ? `<table class="t"><thead><tr><th>類別</th><th class="r">金額</th><th>日期</th><th>帳戶</th><th class="hide-sm">專案</th><th class="hide-sm">商家</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="pager"><span>第 ${UI.recPage} / ${pages} 頁</span><span><button class="btn small" id="pPrev" ${UI.recPage <= 1 ? 'disabled' : ''}>上一頁</button> <button class="btn small" id="pNext" ${UI.recPage >= pages ? 'disabled' : ''}>下一頁</button></span></div>` : '<div class="empty">沒有符合條件的明細。</div>'}`);
     if (!all) { const s = $('mSel'); if (s) s.value = UI.lastMonth || A.D.months[A.D.months.length - 1]; }
@@ -98,7 +98,7 @@
       <div class="form-card"><div class="drop" id="drop">把 CSV 拖到這裡，或 <button class="link" id="pick">選擇檔案</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
       <div id="impInfo" class="muted" style="font-size:14px"></div><progress id="prog" value="0" max="1" hidden></progress>
       <button class="btn primary block" id="go" disabled>開始匯入</button><p id="impMsg" class="msg"></p>
-      <p class="fine">欄位：id, hash, type(a 收入／b 轉帳／c 支出), category, currency, amount, date, account, project, merchant, updated。</p></div>`);
+      <p class="fine">欄位：id, hash, type(a 收入／b 轉帳／c 支出), category, currency, amount, date, account, project, merchant, updated, note。</p></div>`);
     let recs = [];
     const take = async (f) => {
       try {

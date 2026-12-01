@@ -14,7 +14,7 @@ with src.open(encoding='utf-8-sig', newline='') as f:
         recs.append({'id': int(o['id']), 'kind': KIND.get(o['type'], ''), 'cat_group': m.group(1) if m else '',
                      'category': m.group(2) if m else o['category'], 'currency': o['currency'] or 'TWD',
                      'amount': float(o['amount']), 'date': o['date'].replace('/', '-'), 'account': acc.strip(),
-                     'account_to': to.strip(), 'project': o['project'], 'merchant': o['merchant']})
+                     'account_to': to.strip(), 'project': o['project'], 'merchant': o['merchant'], 'note': o.get('note', '')})
 (root / 'dev' / 'devdata.js').write_text('window.AM_DEV_DATA=' + json.dumps({'records': recs, 'fx': FX}, ensure_ascii=False) + ';', encoding='utf-8')
 html = (root / 'index.html').read_text(encoding='utf-8')
 html = html.replace('href="assets/', 'href="../assets/').replace('src="assets/', 'src="../assets/')

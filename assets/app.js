@@ -6,7 +6,7 @@ const SB_URL = 'https://cowljafosekwvxithwjd.supabase.co';
 const SB_KEY = 'sb_publishable_YP57cbbDJSP7-PvBgtKivA_25uDcp5n';
 const WARN = 7;
 const DOMAIN = '@huzhai.example';
-const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
+const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true, storageKey: 'huzhai-assets-auth' } });  // 同網域（davidyeh51.github.io）有其他站共用此 Supabase 專案，登入狀態必須分開存
 const $ = (id) => document.getElementById(id);
 const esc = window.CH.esc;
 const S = { me: null, dev: !!window.AM_DEV_DATA, key: null };  // key：帳號登入時暫存，用於首次換金鑰，換完即清除

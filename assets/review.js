@@ -35,8 +35,9 @@
     const medOf = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] || 0; };
     const big = exp(rc).filter((r) => r.twd >= 20000 && byCat[r.category].length >= 3 && r.twd > medOf(byCat[r.category]) * 5).sort((a, b) => b.twd - a.twd);
     const seen = new Map(), dup = [];
-    for (const r of rc) { if (r.kind === 'transfer') continue; const k = [r.date, r.kind, r.amount, r.category, r.account].join('|'); if (seen.has(k)) dup.push([seen.get(k), r]); else seen.set(k, r); }
-    const uncat = rc.filter((r) => r.kind !== 'transfer' && (!r.cat_group || /電子發票|未分類/.test(r.cat_group)));
+    for (const r of rc) { if (r.kind === 'transfer' || r.kind === 'adjust') continue; const k = [r.date, r.kind, r.amount, r.category, r.account].join('|'); if (seen.has(k)) dup.push([seen.get(k), r]); else seen.set(k, r); }
+    const adj = rc.filter((r) => r.kind === 'adjust');
+    const uncat = rc.filter((r) => r.kind !== 'transfer' && r.kind !== 'adjust' && (!r.cat_group || /電子發票|未分類/.test(r.cat_group)));
     const future = A.D.records.filter((r) => r.date > today());
     const fxMiss = [...(A.D.unknownFx || [])];
     const checks = [
@@ -45,6 +46,7 @@
       { lv: dup.length ? 'amber' : 'green', t: '疑似重複', d: dup.length ? `${dup.length} 組同日、同金額、同類別、同帳戶的紀錄：${dup.slice(0, 4).map(([a]) => `${a.date} ${a.category} ${fmt(a.amount)}`).join('；')}${dup.length > 4 ? '…' : ''}。可能是重複記帳，也可能真的買兩次。` : '沒有疑似重複紀錄。' },
       { lv: uncat.length ? 'amber' : 'green', t: '未歸類', d: uncat.length ? `${uncat.length} 筆沒有歸到大衛人生座標（多為電子發票匯入），金額 ${fmt(A.sum(uncat))}。歸類後議題樹才完整。` : '所有收支都有大類。' },
       { lv: future.length ? 'amber' : 'green', t: '未來日期', d: future.length ? `${future.length} 筆日期晚於今天（${future.slice(0, 3).map((r) => r.date + ' ' + r.category).join('；')}）。若是預排的固定支出可保留，否則是輸入錯誤。` : '沒有未來日期的紀錄。' },
+      { lv: adj.length ? 'amber' : 'green', t: '餘額調整', d: adj.length ? `${adj.length} 筆「調整項」合計 ${fmt(A.sum(adj))}（${adj.slice(0, 3).map((r) => `${r.date} ${r.account} ${fmt(r.twd)}`).join('；')}）。這是帳戶餘額對不上時的校正，已排除在收支外；金額大代表那段期間有漏記或帳戶未對帳。` : '期間內沒有餘額調整，帳戶餘額與紀錄一致。' },
       { lv: fxMiss.length ? 'amber' : 'green', t: '外幣換算', d: fxMiss.length ? `缺匯率：${fxMiss.join('、')}，暫以 1:1 計入。` : '外幣都有估計匯率（固定值，非當日匯率）。' },
       { lv: topInc && I && topInc.value / I > 0.8 ? 'amber' : 'green', t: '收入集中度', d: topInc ? `最大收入來源「${topInc.label}」占 ${pct(topInc.value / (I || 1))}。被動收入 ${fmt(passive)}，只覆蓋支出的 ${pct(E ? passive / E : 0, 1)}（目標 80%）。` : '期間內沒有收入紀錄。' },
     ];
@@ -89,7 +91,7 @@
     const par = window.CH.pareto(a.cats.map((d) => ({ label: d.label, value: d.value })));
     const parShare = a.cats.slice(0, par.cut).reduce((s, d) => s + d.value, 0) / (a.E || 1);
     const flagN = (lv) => a.checks.filter((c) => c.lv === lv).length;
-    const acts = ov.actions || a.checks.filter((c) => c.lv !== 'green').slice(0, 4).map((c, i) => ({ due: addDays([7, 14, 21, 30][i]), what: { 記帳完整度: '補記漏記月份的主要支出（信用卡帳單對照）', 大額單筆: '逐筆確認大額支出，是資產的移到資產表', 疑似重複: '在 AndroMoney 刪除確認重複的紀錄', 未歸類: '把電子發票等未歸類紀錄補上大類', 未來日期: '修正日期錯誤的紀錄', 外幣換算: '在 am_fx 補上缺的匯率', 收入集中度: '訂出被動收入第一個里程碑（例：覆蓋 20%）' }[c.t] || c.t, why: c.t }));
+    const acts = ov.actions || a.checks.filter((c) => c.lv !== 'green').slice(0, 4).map((c, i) => ({ due: addDays([7, 14, 21, 30][i]), what: { 記帳完整度: '補記漏記月份的主要支出（信用卡帳單對照）', 大額單筆: '逐筆確認大額支出，是資產的移到資產表', 疑似重複: '在 AndroMoney 刪除確認重複的紀錄', 未歸類: '把電子發票等未歸類紀錄補上大類', 餘額調整: '對帳：查出調整項背後漏記的交易，補記後刪除調整項', 未來日期: '修正日期錯誤的紀錄', 外幣換算: '在 am_fx 補上缺的匯率', 收入集中度: '訂出被動收入第一個里程碑（例：覆蓋 20%）' }[c.t] || c.t, why: c.t }));
     if (!acts.length) acts.push({ due: addDays(90), what: '下季重跑檢核，比較儲蓄率與被動收入覆蓋率', why: '例行' });
 
     window.AMV.view(`
@@ -122,7 +124,7 @@
       <section class="sec" id="s5"><div class="no">05 二八法則</div><h2>前 ${par.cut} 個子類別就占了 ${pct(parShare)} 的支出——要省錢，只看這幾項就夠</h2>
         <div class="exhibit"><div class="ex-h"><b>圖表 4</b>支出子類別帕雷托圖 · 前 20 名 · 近 12 個月</div>${par.svg}<div class="src">藍色＝累積達 80% 以前的項目；紅色虛線＝80%。</div></div></section>
 
-      <section class="sec" id="s6"><div class="no">06 資料檢核</div><h2>${flagN('red') ? `${flagN('red')} 項紅燈、${flagN('amber')} 項黃燈：先修資料，再相信比率` : flagN('amber') ? `沒有紅燈，${flagN('amber')} 項黃燈待清理` : '七項檢核全部綠燈，數字可直接引用'}</h2>
+      <section class="sec" id="s6"><div class="no">06 資料檢核</div><h2>${flagN('red') ? `${flagN('red')} 項紅燈、${flagN('amber')} 項黃燈：先修資料，再相信比率` : flagN('amber') ? `沒有紅燈，${flagN('amber')} 項黃燈待清理` : '八項檢核全部綠燈，數字可直接引用'}</h2>
         <table class="t checks"><thead><tr><th></th><th>檢核項目</th><th>結果</th></tr></thead><tbody>
         ${a.checks.map((c) => `<tr><td><span class="flag ${c.lv}" title="${c.lv}"></span></td><td style="white-space:nowrap"><b>${c.t}</b></td><td>${esc(c.d)}</td></tr>`).join('')}</tbody></table></section>
 

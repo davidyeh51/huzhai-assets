@@ -17,7 +17,7 @@
   }
   function bindMonth(rerender) {
     const ms = A.D.months;
-    document.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => { const i = ms.indexOf(UI.month) + +b.dataset.mv; if (i >= 0 && i < ms.length) { UI.month = ms[i]; rerender(); } }));
+    document.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = () => { const i = ms.indexOf(UI.month === '*' ? UI.lastMonth : UI.month) + +b.dataset.mv; if (i >= 0 && i < ms.length) { UI.month = ms[i]; rerender(); } }));
     const s = $('mSel'); if (s) s.onchange = () => { UI.month = s.value; rerender(); };
     const fa = $('fAcc'); if (fa) fa.onchange = () => { UI.filt.account = fa.value; rerender(); };
     const fp = $('fProj'); if (fp) fp.onchange = () => { UI.filt.project = fp.value; rerender(); };
@@ -56,7 +56,7 @@
         <div class="seg" id="dimSeg">${dims.map(([k, l]) => `<button data-d="${k}" aria-pressed="${UI.dim === k}">${l}</button>`).join('')}</div></div></div>
         <div class="panel-b">${items.length ? `<div class="split">${window.CH.donut(items, { center: short(tot), sub: UI.kind === 'expense' ? '本月支出' : '本月收入' })}${window.CH.hbars(items)}</div>` : '<div class="empty">本月沒有這類資料。</div>'}</div></section>
       ${A.D.unknownFx && A.D.unknownFx.size ? `<p class="note">以下幣別沒有匯率，暫以 1:1 計：${esc([...A.D.unknownFx].join('、'))}（owner 可在資料庫 am_fx 補上）。</p>` : ''}
-      <p class="note">外幣以 am_fx 的固定估計匯率換算成台幣；轉帳不計入收支。</p>`);
+      <p class="note">外幣以 am_fx 的固定估計匯率換算成台幣；轉帳與餘額調整（調整項）不計入收支。</p>`);
     bindMonth(report);
     document.querySelectorAll('#kindSeg button').forEach((b) => (b.onclick = () => { UI.kind = b.dataset.k; report(); }));
     document.querySelectorAll('#dimSeg button').forEach((b) => (b.onclick = () => { UI.dim = b.dataset.d; report(); }));
@@ -65,8 +65,8 @@
   // ───────── 明細 ─────────
   function records() {
     if (!A.D.records.length) return noData();
-    ensureMonth();
-    const ym = UI.month, all = UI.month === '*' ? null : ym;
+    if (UI.month !== '*') ensureMonth();
+    const ym = UI.month === '*' ? (UI.lastMonth || A.D.months[A.D.months.length - 1]) : UI.month, all = UI.month === '*' ? null : ym;
     const rs = A.pick({ ...UI.filt, from: all, to: all, kind: UI.recKind, q: UI.recQ });
     const per = 100, pages = Math.max(1, Math.ceil(rs.length / per)); UI.recPage = Math.min(UI.recPage, pages);
     const slice = rs.slice((UI.recPage - 1) * per, UI.recPage * per);
@@ -76,7 +76,7 @@
       <td>${esc(r.account)}${r.account_to ? ` » ${esc(r.account_to)}` : ''}</td><td class="hide-sm">${esc(r.project)}</td><td class="hide-sm">${esc(r.merchant)}${r.note ? `<span class="grp" title="${esc(r.note)}">${esc(r.note.length > 60 ? r.note.slice(0, 59) + '…' : r.note)}</span>` : ''}</td></tr>`).join('');
     view(`<div class="page-h"><div><h1>明細</h1><div class="sub">${all || '全部期間'} · ${rs.length} 筆 · 支出 ${fmt(E)} · 收入 ${fmt(I)}</div></div>
       <div class="ctrl">${monthCtrl(ym, A.D.months)}<label class="muted" style="font-size:13px"><input type="checkbox" id="allM" ${all ? '' : 'checked'} style="width:auto;margin:0 4px 0 0">全部期間</label>
-      <select id="rKind"><option value="">全部類型</option><option value="expense" ${UI.recKind === 'expense' ? 'selected' : ''}>支出</option><option value="income" ${UI.recKind === 'income' ? 'selected' : ''}>收入</option><option value="transfer" ${UI.recKind === 'transfer' ? 'selected' : ''}>轉帳</option></select>
+      <select id="rKind"><option value="">全部類型</option><option value="expense" ${UI.recKind === 'expense' ? 'selected' : ''}>支出</option><option value="income" ${UI.recKind === 'income' ? 'selected' : ''}>收入</option><option value="transfer" ${UI.recKind === 'transfer' ? 'selected' : ''}>轉帳</option><option value="adjust" ${UI.recKind === 'adjust' ? 'selected' : ''}>餘額調整</option></select>
       ${filtCtrl()}<input id="rQ" type="search" placeholder="搜尋類別、商家、備註、金額…" value="${esc(UI.recQ)}" style="min-width:200px"></div></div>
       ${rs.length ? `<table class="t"><thead><tr><th>類別</th><th class="r">金額</th><th>日期</th><th>帳戶</th><th class="hide-sm">專案</th><th class="hide-sm">商家</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="pager"><span>第 ${UI.recPage} / ${pages} 頁</span><span><button class="btn small" id="pPrev" ${UI.recPage <= 1 ? 'disabled' : ''}>上一頁</button> <button class="btn small" id="pNext" ${UI.recPage >= pages ? 'disabled' : ''}>下一頁</button></span></div>` : '<div class="empty">沒有符合條件的明細。</div>'}`);

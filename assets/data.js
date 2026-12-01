@@ -24,6 +24,8 @@
     D.unknownFx = new Set();
     for (const r of all) {
       r.amount = +r.amount;
+      // AndroMoney 的「調整項／調整項目」是校正帳戶餘額用的紀錄，不是真實收支 → 獨立成 adjust，不計入收支
+      if (r.kind !== 'transfer' && /調整/.test(r.category || '')) r.kind = 'adjust';
       const rate = D.fx[r.currency || 'TWD'];
       if (rate == null) D.unknownFx.add(r.currency);
       r.twd = r.amount * (rate == null ? 1 : rate);

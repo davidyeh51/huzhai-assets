@@ -5,3 +5,4 @@ sql/
 dev/devdata.js
 dev/preview.html
 dev/*.png
+dev/test.html

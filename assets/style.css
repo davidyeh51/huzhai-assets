@@ -100,7 +100,7 @@ table.t td{border-bottom:1px solid var(--line);padding:7px 10px;vertical-align:t
 table.t td.r,table.t th.r{text-align:right}
 table.t tr:hover td{background:var(--soft)}
 .kind{display:inline-block;width:4px;height:16px;vertical-align:-3px;margin-right:8px}
-.kind.expense{background:var(--neg)} .kind.income{background:var(--pos)} .kind.transfer{background:var(--mid)}
+.kind.expense{background:var(--neg)} .kind.income{background:var(--pos)} .kind.transfer{background:var(--mid)} .kind.adjust{background:var(--amber)}
 .grp{color:var(--gray);font-size:12px;display:block}
 .pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:13px;color:var(--gray)}
 .empty{padding:40px;text-align:center;color:var(--gray);border:1px dashed var(--line)}
